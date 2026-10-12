@@ -90,7 +90,19 @@ brick-breaker-main/
 
 Submission is only the following three things:
 
-- [] A 10-second video of gameplay **before** your changes, showing the bug/broken behavior
-- [] A 10-second video of gameplay **after** your changes, showing the bug fixed and the new features working
-- [] The Chat/LLM used page link, with the complete chat history
+- [x] A 10-second video of gameplay **before** your changes, showing the bug/broken behavior
+- [x] A 10-second video of gameplay **after** your changes, showing the bug fixed and the new features working
+- [x] The Chat/LLM used page link, with the complete chat history
+
+The bug fixes were made by hand. The LLM (Claude Code) was only used to
+generate the video footage showing the bugs and the fixes, see
+[AI_video_generation.md](submission/AI_video_generation.md).
+
+### Before ([video](submission/before.mp4))
+
+[![Gameplay before the changes](submission/before.gif)](submission/before.mp4)
+
+### After ([video with sound](submission/after.mp4))
+
+[![Gameplay after the changes](submission/after.gif)](submission/after.mp4)
 
