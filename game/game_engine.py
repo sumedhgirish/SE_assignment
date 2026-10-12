@@ -1,7 +1,11 @@
+import array
+import math
+
 import pygame
-from .paddle import Paddle
+
 from .ball import Ball
 from .brick import Brick
+from .paddle import Paddle
 
 # Game Engine
 
@@ -14,13 +18,41 @@ BRICK_COLORS = [
     (80, 180, 80),
     (80, 140, 200),
 ]
+# name: (ball speed, paddle width)
+DIFFICULTIES = {"Easy": (3, 140), "Medium": (4, 100), "Hard": (6, 70)}
+DIFF_KEYS = {pygame.K_1: "Easy", pygame.K_2: "Medium", pygame.K_3: "Hard"}
+
+
+def _tone(freq, ms):
+    # Square-wave beep generated in memory (no asset files needed).
+    try:
+        if not pygame.mixer.get_init():
+            pygame.mixer.init(22050, -16, 1)
+        rate, _, ch = pygame.mixer.get_init()
+        n = rate * ms // 1000
+        buf = array.array(
+            "h", (6000 if math.sin(2 * math.pi * freq * i / rate) > 0 else -6000
+                  for i in range(n) for _ in range(ch))
+        )
+        return pygame.mixer.Sound(buffer=buf.tobytes())
+    except pygame.error:
+        return None
+
 
 class GameEngine:
-    def __init__(self, width, height):
+    def __init__(self, width, height, difficulty="Medium"):
         self.width = width
         self.height = height
+        self.speed, paddle_w = DIFFICULTIES[difficulty]
+        self.sounds = {
+            "brick": _tone(660, 60),
+            "paddle": _tone(440, 50),
+            "wall": _tone(330, 30),
+            "win": _tone(880, 400),
+            "lose": _tone(150, 500),
+        }
 
-        self.paddle = Paddle(width // 2 - 50, height - 30, 100, 14)
+        self.paddle = Paddle(width // 2 - paddle_w // 2, height - 30, paddle_w, 14)
 
         self.ball = Ball(width // 2, height - 50, radius=8)
         self._reset_ball()
@@ -46,10 +78,29 @@ class GameEngine:
                 bricks.append(Brick(x, y, brick_w, brick_h))
         return bricks
 
+    def _play(self, name):
+        if self.sounds.get(name):
+            self.sounds[name].play()
+
     def handle_event(self, event):
-        # This game only needs continuously-held-key input for the
-        # paddle, handled in handle_input each frame.
-        pass
+        if not self.game_over or event.type != pygame.KEYDOWN:
+            return
+        if event.key in DIFF_KEYS:
+            self.__init__(self.width, self.height, DIFF_KEYS[event.key])
+        elif event.key in (pygame.K_ESCAPE, pygame.K_q):
+            pygame.event.post(pygame.event.Event(pygame.QUIT))
+
+    @staticmethod
+    def _bounce(ball, rect):
+        # Push the ball out along the axis of least overlap and reflect
+        # the matching velocity component, so side hits bounce sideways.
+        br = ball.rect()
+        dx = min(br.right - rect.left, rect.right - br.left)
+        dy = min(br.bottom - rect.top, rect.bottom - br.top)
+        if dx < dy:
+            ball.vx = -abs(ball.vx) if ball.x < rect.centerx else abs(ball.vx)
+        else:
+            ball.vy = -abs(ball.vy) if ball.y < rect.centery else abs(ball.vy)
 
     def handle_input(self):
         if self.game_over:
@@ -66,10 +117,15 @@ class GameEngine:
 
         self.ball.move()
 
-        if self.ball.x - self.ball.radius <= 0 or self.ball.x + self.ball.radius >= self.width:
-            self.ball.vx *= -1
+        if self.ball.x - self.ball.radius <= 0:
+            self.ball.vx = abs(self.ball.vx)
+            self._play("wall")
+        elif self.ball.x + self.ball.radius >= self.width:
+            self.ball.vx = -abs(self.ball.vx)
+            self._play("wall")
         if self.ball.y - self.ball.radius <= 0:
-            self.ball.vy *= -1
+            self.ball.vy = abs(self.ball.vy)
+            self._play("wall")
 
         if self.ball.rect().colliderect(self.paddle.rect()):
             self._bounce(self.ball, self.paddle.rect())
@@ -88,12 +144,14 @@ class GameEngine:
             if self.lives <= 0:
                 self.game_over = True
                 self.result = "lose"
+                self._play("lose")
             else:
                 self._reset_ball()
 
         if all(not b.alive for b in self.bricks):
             self.game_over = True
             self.result = "win"
+            self._play("win")
 
     def _reset_ball(self):
         self.ball.x, self.ball.y = self.width // 2, self.height - 50
@@ -118,10 +176,17 @@ class GameEngine:
         lives_text = self.font.render(f"Lives: {self.lives}", True, WHITE)
         screen.blit(lives_text, (self.width - 130, 10))
 
-        if self.game_over and not getattr(self, "_game_over_logged", False):
-            # NOTE: no proper end screen yet - see Task 2 in the README.
-            if self.result == "win":
-                print("You win! Final score:", self.score)
-            else:
-                print("Game over! Final score:", self.score)
-            self._game_over_logged = True
+        if self.game_over:
+            overlay = pygame.Surface((self.width, self.height), pygame.SRCALPHA)
+            overlay.fill((0, 0, 0, 180))
+            screen.blit(overlay, (0, 0))
+            lines = [
+                "You win!" if self.result == "win" else "Game over!",
+                f"Final score: {self.score}",
+                "Play again: 1 Easy  2 Medium  3 Hard",
+                "Esc / Q to quit",
+            ]
+            for n, line in enumerate(lines):
+                text = self.font.render(line, True, WHITE)
+                y = self.height // 2 - 70 + n * 40
+                screen.blit(text, text.get_rect(center=(self.width // 2, y)))
