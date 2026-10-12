@@ -23,7 +23,7 @@ class GameEngine:
         self.paddle = Paddle(width // 2 - 50, height - 30, 100, 14)
 
         self.ball = Ball(width // 2, height - 50, radius=8)
-        self.ball.vx, self.ball.vy = 4, -4
+        self._reset_ball()
 
         self.rows, self.cols = 5, 8
         self.bricks = self._build_bricks(self.rows, self.cols)
@@ -72,21 +72,15 @@ class GameEngine:
             self.ball.vy *= -1
 
         if self.ball.rect().colliderect(self.paddle.rect()):
-            # NOTE: always flips the ball's vertical velocity on a
-            # paddle collision, regardless of which side of the paddle
-            # was actually hit. See Task 1 in the README.
-            self.ball.vy *= -1
+            self._bounce(self.ball, self.paddle.rect())
+            self._play("paddle")
 
         for brick in self.bricks:
             if brick.alive and self.ball.rect().colliderect(brick.rect()):
                 brick.alive = False
                 self.score += 1
-                # NOTE: same unconditional vertical-velocity flip as
-                # the paddle collision above - a brick hit from the
-                # left or right should redirect the ball sideways
-                # (flip vx), but this always flips vy instead. See
-                # Task 1 in the README.
-                self.ball.vy *= -1
+                self._bounce(self.ball, brick.rect())
+                self._play("brick")
                 break
 
         if self.ball.y - self.ball.radius > self.height:
@@ -103,13 +97,15 @@ class GameEngine:
 
     def _reset_ball(self):
         self.ball.x, self.ball.y = self.width // 2, self.height - 50
-        self.ball.vx, self.ball.vy = 4, -4
+        self.ball.vx, self.ball.vy = self.speed, -self.speed
 
     def render(self, screen):
         screen.fill(BG)
 
         pygame.draw.rect(screen, WHITE, self.paddle.rect())
-        pygame.draw.circle(screen, WHITE, (int(self.ball.x), int(self.ball.y)), self.ball.radius)
+        pygame.draw.circle(
+            screen, WHITE, (int(self.ball.x), int(self.ball.y)), self.ball.radius
+        )
 
         for i, brick in enumerate(self.bricks):
             if brick.alive:
